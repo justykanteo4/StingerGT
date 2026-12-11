@@ -70,14 +70,21 @@ class ObdForegroundService : Service() {
                 val data = response.replace(Regex("[^0-9A-F]"), "").substringAfter(marker, "").take(8)
                 if (data.length == 8) supported[base] = data.toLong(16)
             }
+            val storedCodes = readStoredCodes()
+            StingerPrefs.store(this).edit().putString("obd_dtcs", storedCodes.joinToString(",")).apply()
             while (running && socket?.isConnected == true) {
-                val rpm = if (supports(supported, 0x0C)) readPid(0x0C)?.let { ((it[0] * 256 + it[1]) / 4.0).toInt().toString() } else null
-                val speed = if (supports(supported, 0x0D)) readPid(0x0D)?.get(0)?.toString() else null
-                val coolant = if (supports(supported, 0x05)) readPid(0x05)?.get(0)?.let { (it - 40).toString() } else null
-                val oil = if (supports(supported, 0x5C)) readPid(0x5C)?.get(0)?.let { (it - 40).toString() } else null
-                val mapKpa = if (supports(supported, 0x0B)) readPid(0x0B)?.get(0) else null
-                val baroKpa = if (supports(supported, 0x33)) readPid(0x33)?.get(0) else null
-                val boost = if (mapKpa != null && baroKpa != null) String.format(Locale("es", "ES"), "%.2f", (mapKpa - baroKpa) / 100.0) else null
+                val rpm = if (supports(supported, 0x0C)) readPid(0x0C)?.takeIf { it.size >= 2 }?.let { ((it[0] * 256 + it[1]) / 4.0).toInt().toString() } else null
+                val speed = if (supports(supported, 0x0D)) readPid(0x0D)?.getOrNull(0)?.toString() else null
+                val coolant = if (supports(supported, 0x05)) readPid(0x05)?.getOrNull(0)?.let { (it - 40).toString() } else null
+                val oil = if (supports(supported, 0x5C)) readPid(0x5C)?.getOrNull(0)?.let { (it - 40).toString() } else null
+                val intake = if (supports(supported, 0x0F)) readPid(0x0F)?.getOrNull(0)?.let { (it - 40).toString() } else null
+                val throttle = if (supports(supported, 0x11)) readPid(0x11)?.getOrNull(0)?.let { String.format(Locale.US, "%.1f", it * 100.0 / 255.0) } else null
+                val load = if (supports(supported, 0x04)) readPid(0x04)?.getOrNull(0)?.let { String.format(Locale.US, "%.1f", it * 100.0 / 255.0) } else null
+                val voltage = if (supports(supported, 0x42)) readPid(0x42)?.takeIf { it.size >= 2 }?.let { String.format(Locale.US, "%.2f", (it[0] * 256 + it[1]) / 1000.0) } else null
+                val fuel = if (supports(supported, 0x2F)) readPid(0x2F)?.getOrNull(0)?.let { String.format(Locale.US, "%.1f", it * 100.0 / 255.0) } else null
+                val mapKpa = if (supports(supported, 0x0B)) readPid(0x0B)?.getOrNull(0) else null
+                val baroKpa = if (supports(supported, 0x33)) readPid(0x33)?.getOrNull(0) else null
+                val boost = if (mapKpa != null && baroKpa != null) String.format(Locale.US, "%.2f", (mapKpa - baroKpa) / 100.0) else null
                 val values = StingerPrefs.store(this).edit()
                 values.putBoolean("obd_connected", true)
                 values.putString("obd_rpm", rpm ?: "—")
@@ -85,6 +92,11 @@ class ObdForegroundService : Service() {
                 values.putString("obd_coolant", coolant ?: "—")
                 values.putString("obd_oil", oil ?: "—")
                 values.putString("obd_boost", boost ?: "—")
+                values.putString("obd_intake", intake ?: "—")
+                values.putString("obd_throttle", throttle ?: "—")
+                values.putString("obd_load", load ?: "—")
+                values.putString("obd_voltage", voltage ?: "—")
+                values.putString("obd_fuel", fuel ?: "—")
                 values.putLong("obd_last_update", System.currentTimeMillis())
                 values.apply()
                 Thread.sleep(300)
@@ -98,6 +110,24 @@ class ObdForegroundService : Service() {
             setConnection(false)
             stopSelf()
         }
+    }
+
+    /** SAE J1979 Mode 03 is read-only; no clear/reset service is sent. */
+    private fun readStoredCodes(): List<String> {
+        val hex = command("03").replace(Regex("[^0-9A-F]"), "")
+        val marker = hex.indexOf("43")
+        if (marker < 0) return emptyList()
+        val data = hex.substring(marker + 2).takeWhile { it.isLetterOrDigit() }
+        val codes = mutableListOf<String>()
+        data.chunked(4).filter { it.length == 4 && it != "0000" }.forEach { pair ->
+            val bytes = pair.chunked(2).mapNotNull { it.toIntOrNull(16) }
+            if (bytes.size == 2) {
+                val system = "PCBU"[(bytes[0] shr 6)]
+                val digit = (bytes[0] shr 4) and 0x03
+                codes += "$system$digit%X%X%X".format(bytes[0] and 0x0F, bytes[1] shr 4, bytes[1] and 0x0F)
+            }
+        }
+        return codes.distinct()
     }
 
     private fun supports(bitmapPages: Map<Int, Long>, pid: Int): Boolean {
