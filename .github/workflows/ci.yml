@@ -2,7 +2,7 @@ name: StingerGT Android
 
 on:
   push:
-    branches: [stinger-gt-app]
+    branches: [stinger-gt-app, master]
     tags: ["v*"]
   workflow_dispatch:
 
