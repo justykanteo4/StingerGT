@@ -200,26 +200,34 @@ private fun HomePage(accent: Color, onConnect: () -> Unit) {
 
 @Composable
 private fun SettingsPage(context: android.content.Context, accent: Color, theme: String, onTheme: (String) -> Unit, glow: Float, onGlow: (Float) -> Unit, brightness: Float, onBrightness: (Float) -> Unit, carBg: Boolean, onCarBg: (Boolean) -> Unit) {
+    var custom by remember { mutableStateOf(StingerPrefs.customColor(context)) }
+    val displayAccent = if (theme == "PERSONALIZADO") custom else accent
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("Personalizar panel", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("TURBO", "RPM", "VELOCIDAD", "REFRIGERANTE").forEach { GaugeTile(it, "—", "", accent, Modifier.weight(1f).height(112.dp), compact = true) }
+                listOf("TURBO", "RPM", "VELOCIDAD", "REFRIGERANTE").forEach { GaugeTile(it, "—", "", displayAccent, Modifier.weight(1f).height(112.dp), compact = true) }
         }
         Text("Tema de color", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         val colors = themeColors.entries.toList()
         colors.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (name, color) ->
-                    Column(Modifier.weight(1f).border(if (name == theme) 2.dp else 1.dp, if (name == theme) color else Color(0xFF343A35), RoundedCornerShape(12.dp)).clickable { onTheme(name) }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).border(if (name == theme) 2.dp else 1.dp, if (name == theme) displayAccent else Color(0xFF343A35), RoundedCornerShape(12.dp)).clickable { onTheme(name) }.padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(18.dp).background(color, CircleShape))
-                        Text(name.replace(" ", "\n"), color = if (name == theme) color else softText, fontSize = 9.sp, textAlign = TextAlign.Center, lineHeight = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text(name.replace(" ", "\n"), color = if (name == theme) displayAccent else softText, fontSize = 9.sp, textAlign = TextAlign.Center, lineHeight = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        SliderRow("Intensidad del neón", glow, onGlow, accent)
-        SliderRow("Brillo", brightness, onBrightness, accent)
+        SliderRow("Intensidad del neón", glow, onGlow, displayAccent)
+        SliderRow("Brillo", brightness, onBrightness, displayAccent)
+        if (theme == "PERSONALIZADO") {
+            Text("Color personalizado", color = Color.White, fontWeight = FontWeight.Bold)
+            ColorSliderRow("Rojo", custom.red, displayAccent) { value -> custom = Color(value, custom.green, custom.blue); StingerPrefs.setCustomColor(context, custom) }
+            ColorSliderRow("Verde", custom.green, displayAccent) { value -> custom = Color(custom.red, value, custom.blue); StingerPrefs.setCustomColor(context, custom) }
+            ColorSliderRow("Azul", custom.blue, displayAccent) { value -> custom = Color(custom.red, custom.green, value); StingerPrefs.setCustomColor(context, custom) }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Coche de fondo", color = Color.White)
             Switch(checked = carBg, onCheckedChange = onCarBg)
@@ -230,12 +238,12 @@ private fun SettingsPage(context: android.content.Context, accent: Color, theme:
                 Text("Se oculta tras ${StingerPrefs.hideAfter(context)} s sin actividad.", color = softText, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     listOf(5, 8, 12).forEach { seconds ->
-                        Text("${seconds}s", color = accent, modifier = Modifier.border(1.dp, accent, RoundedCornerShape(8.dp)).clickable { StingerPrefs.setHideAfter(context, seconds) }.padding(9.dp))
+                        Text("${seconds}s", color = displayAccent, modifier = Modifier.border(1.dp, displayAccent, RoundedCornerShape(8.dp)).clickable { StingerPrefs.setHideAfter(context, seconds) }.padding(9.dp))
                     }
                 }
             }
         }
-        Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = accent), modifier = Modifier.fillMaxWidth()) { Text("Guardar perfil", color = Color.Black, fontWeight = FontWeight.Bold) }
+        Button(onClick = { android.widget.Toast.makeText(context, "Ajustes guardados automáticamente en este móvil", android.widget.Toast.LENGTH_SHORT).show() }, colors = ButtonDefaults.buttonColors(containerColor = displayAccent), modifier = Modifier.fillMaxWidth()) { Text("Guardar perfil", color = Color.Black, fontWeight = FontWeight.Bold) }
         Text("Los cambios se aplican en Android Auto al conectar.", color = softText, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -282,6 +290,17 @@ private fun ClockSettings(context: android.content.Context, accent: Color) {
         Button(onClick = { StingerPrefs.resetLayout(context); visible = StingerPrefs.clockIds(context); style = StingerPrefs.clockStyle(context); size = StingerPrefs.clockSize(context) },
             colors = ButtonDefaults.buttonColors(containerColor = panelBg), modifier = Modifier.fillMaxWidth()) { Text("Restablecer diseño original", color = accent) }
         Text("Los datos sin respuesta de la ECU aparecen como raya; no se rellenan con valores estimados.", color = softText, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ColorSliderRow(title: String, value: Float, accent: Color, onValue: (Float) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, color = Color.White, fontSize = 12.sp)
+            Text((value * 255).toInt().toString(), color = accent, fontSize = 11.sp)
+        }
+        Slider(value = value, onValueChange = { onValue(it.coerceIn(0f, 1f)) }, valueRange = 0f..1f)
     }
 }
 
