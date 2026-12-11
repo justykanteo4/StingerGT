@@ -86,6 +86,10 @@ object StingerPrefs {
     private const val BRIGHTNESS = "brightness"
     private const val CAR_BG = "car_background"
     private const val HIDE_AFTER = "hide_after_seconds"
+    private const val CLOCK_IDS = "clock_ids"
+    private const val CLOCK_STYLE = "clock_style"
+    private const val CLOCK_SIZE = "clock_size"
+    private const val CUSTOM_COLOR = "custom_color"
 
     fun store(context: android.content.Context) = context.getSharedPreferences(FILE, 0)
     fun theme(context: android.content.Context) = store(context).getString(THEME, "VERDE FOSFORITO") ?: "VERDE FOSFORITO"
@@ -98,7 +102,32 @@ object StingerPrefs {
     fun setCarBackground(context: android.content.Context, value: Boolean) = store(context).edit().putBoolean(CAR_BG, value).apply()
     fun hideAfter(context: android.content.Context) = store(context).getInt(HIDE_AFTER, 5)
     fun setHideAfter(context: android.content.Context, value: Int) = store(context).edit().putInt(HIDE_AFTER, value).apply()
+    fun clockIds(context: android.content.Context) = store(context).getString(CLOCK_IDS, "boost,rpm,speed,oil")!!.split(",").filter { id -> gaugeSpecs.any { it.id == id } }
+    fun setClockIds(context: android.content.Context, value: List<String>) = store(context).edit().putString(CLOCK_IDS, value.distinct().joinToString(",")).apply()
+    fun clockStyle(context: android.content.Context) = store(context).getString(CLOCK_STYLE, "Circular") ?: "Circular"
+    fun setClockStyle(context: android.content.Context, value: String) = store(context).edit().putString(CLOCK_STYLE, value).apply()
+    fun clockSize(context: android.content.Context) = store(context).getFloat(CLOCK_SIZE, .72f)
+    fun setClockSize(context: android.content.Context, value: Float) = store(context).edit().putFloat(CLOCK_SIZE, value).apply()
+    fun customColor(context: android.content.Context) = Color(store(context).getInt(CUSTOM_COLOR, 0xFF39FF14.toInt()))
+    fun setCustomColor(context: android.content.Context, value: Color) = store(context).edit().putInt(CUSTOM_COLOR, android.graphics.Color.rgb((value.red * 255).toInt(), (value.green * 255).toInt(), (value.blue * 255).toInt())).apply()
+    fun resetLayout(context: android.content.Context) {
+        store(context).edit().remove(CLOCK_IDS).remove(CLOCK_STYLE).remove(CLOCK_SIZE).apply()
+    }
 }
+
+private data class GaugeSpec(val id: String, val label: String, val unit: String, val metric: String)
+private val gaugeSpecs = listOf(
+    GaugeSpec("boost", "TURBO", "bar", "boost"),
+    GaugeSpec("rpm", "RPM", "rpm", "rpm"),
+    GaugeSpec("speed", "VELOCIDAD", "km/h", "speed"),
+    GaugeSpec("oil", "TEMP. ACEITE", "°C", "oil"),
+    GaugeSpec("coolant", "REFRIGERANTE", "°C", "coolant"),
+    GaugeSpec("intake", "TEMP. ADMISIÓN", "°C", "intake"),
+    GaugeSpec("throttle", "ACELERADOR", "%", "throttle"),
+    GaugeSpec("load", "CARGA MOTOR", "%", "load"),
+    GaugeSpec("voltage", "BATERÍA", "V", "voltage"),
+    GaugeSpec("fuel", "COMBUSTIBLE", "%", "fuel")
+)
 
 @Composable
 fun StingerTheme(content: @Composable () -> Unit) {
@@ -133,7 +162,7 @@ fun PhoneHome(context: android.content.Context, onConnect: () -> Unit) {
         Box(Modifier.weight(1f)) {
             when (page) {
                 "Temas", "Ajustes" -> SettingsPage(context, accent, theme, { theme = it; StingerPrefs.setTheme(context, it) }, glow, { glow = it; StingerPrefs.setGlow(context, it) }, brightness, { brightness = it; StingerPrefs.setBrightness(context, it) }, carBg, { carBg = it; StingerPrefs.setCarBackground(context, it) })
-                "Relojes" -> ClockSettings(accent)
+                "Relojes" -> ClockSettings(context, accent)
                 else -> HomePage(accent, onConnect)
             }
         }
@@ -212,18 +241,47 @@ private fun SettingsPage(context: android.content.Context, accent: Color, theme:
 }
 
 @Composable
-private fun ClockSettings(accent: Color) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Relojes", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        listOf("TURBO · Presión de sobrealimentación", "RPM · Revoluciones", "VELOCIDAD · km/h", "TEMP. ACEITE · °C", "REFRIGERANTE · °C").forEach { item ->
-            Card(colors = CardDefaults.cardColors(containerColor = panelBg), shape = RoundedCornerShape(14.dp)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(item, color = Color.White, fontSize = 13.sp)
-                    Text("VISIBLE", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+private fun ClockSettings(context: android.content.Context, accent: Color) {
+    var visible by remember { mutableStateOf(StingerPrefs.clockIds(context)) }
+    var style by remember { mutableStateOf(StingerPrefs.clockStyle(context)) }
+    var size by remember { mutableStateOf(StingerPrefs.clockSize(context)) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Relojes del panel", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Activa los que quieras mostrar. Usa las flechas para cambiar su orden.", color = softText, fontSize = 12.sp)
+        gaugeSpecs.forEach { spec ->
+            val isVisible = spec.id in visible
+            Card(colors = CardDefaults.cardColors(containerColor = panelBg), shape = RoundedCornerShape(13.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(spec.label, color = if (isVisible) Color.White else softText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(spec.unit, color = softText, fontSize = 11.sp)
+                    }
+                    Text("↑", color = accent, modifier = Modifier.clickable {
+                        val index = visible.indexOf(spec.id)
+                        if (index > 0) visible = visible.toMutableList().also { it.add(index - 1, it.removeAt(index)) }.also { StingerPrefs.setClockIds(context, it) }
+                    }.padding(8.dp))
+                    Text("↓", color = accent, modifier = Modifier.clickable {
+                        val index = visible.indexOf(spec.id)
+                        if (index >= 0 && index < visible.lastIndex) visible = visible.toMutableList().also { it.add(index + 1, it.removeAt(index)) }.also { StingerPrefs.setClockIds(context, it) }
+                    }.padding(8.dp))
+                    Switch(checked = isVisible, onCheckedChange = { enabled ->
+                        visible = (if (enabled) (visible + spec.id) else visible - spec.id).also { StingerPrefs.setClockIds(context, it) }
+                    })
                 }
             }
         }
-        Text("Añadir, ocultar, ordenar y cambiar el tamaño estará disponible en esta pantalla.", color = softText, fontSize = 12.sp)
+        Text("Estilo", color = Color.White, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Circular", "Digital", "Mixto").forEach { option ->
+                Text(option, color = if (style == option) Color.Black else softText, fontSize = 11.sp,
+                    modifier = Modifier.weight(1f).background(if (style == option) accent else panelBg, RoundedCornerShape(10.dp))
+                        .clickable { style = option; StingerPrefs.setClockStyle(context, option) }.padding(10.dp), textAlign = TextAlign.Center)
+            }
+        }
+        SliderRow("Tamaño del reloj", size, { size = it; StingerPrefs.setClockSize(context, it) }, accent)
+        Button(onClick = { StingerPrefs.resetLayout(context); visible = StingerPrefs.clockIds(context); style = StingerPrefs.clockStyle(context); size = StingerPrefs.clockSize(context) },
+            colors = ButtonDefaults.buttonColors(containerColor = panelBg), modifier = Modifier.fillMaxWidth()) { Text("Restablecer diseño original", color = accent) }
+        Text("Los datos sin respuesta de la ECU aparecen como raya; no se rellenan con valores estimados.", color = softText, fontSize = 11.sp)
     }
 }
 
@@ -269,13 +327,19 @@ fun AndroidAutoDashboard() {
                 "RENDIMIENTO" -> CarInfoPage("RENDIMIENTO", listOf("Potencia estimada" to "—", "Par estimado" to "—", "Consumo" to "—", "Aceleración 0–100" to "—"), accent)
                 "REGISTROS" -> CarInfoPage("REGISTROS", listOf("Sesiones" to "Sin datos", "Valores máximos" to "—", "Códigos guardados" to "—"), accent)
                 else -> {
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf(
-                            Triple("TURBO", metrics["boost"] ?: "—", "BAR"),
-                            Triple("RPM", metrics["rpm"] ?: "—", "rpm"),
-                            Triple("VELOCIDAD", metrics["speed"] ?: "—", "km/h"),
-                            Triple("TEMP. ACEITE", metrics["oil"] ?: "—", "°C")
-                        ).forEach { (label, value, unit) -> GaugeTile(label, value, unit, accent, Modifier.weight(1f).fillMaxHeight(.82f)) }
+                    val selectedClocks = StingerPrefs.clockIds(context).mapNotNull { id -> gaugeSpecs.firstOrNull { it.id == id } }.take(8)
+                    if (selectedClocks.isEmpty()) {
+                        Text("No hay relojes visibles. Personalízalos desde la app del móvil.", color = softText, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    } else {
+                        selectedClocks.chunked(if (compact) 2 else 4).forEach { row ->
+                            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                row.forEach { spec ->
+                                    GaugeTile(spec.label, metrics[spec.metric] ?: "—", spec.unit, accent,
+                                        Modifier.weight(1f).fillMaxHeight(.92f), compact = StingerPrefs.clockStyle(context) == "Digital")
+                                }
+                                repeat((if (compact) 2 else 4) - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
                 }
             }
@@ -305,7 +369,12 @@ private fun observeMetrics(context: android.content.Context): Map<String, String
         "speed" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_speed", "—") ?: "—" else "—",
         "coolant" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_coolant", "—") ?: "—" else "—",
         "oil" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_oil", "—") ?: "—" else "—",
-        "boost" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_boost", "—") ?: "—" else "—"
+        "boost" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_boost", "—") ?: "—" else "—",
+        "intake" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_intake", "—") ?: "—" else "—",
+        "throttle" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_throttle", "—") ?: "—" else "—",
+        "load" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_load", "—") ?: "—" else "—",
+        "voltage" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_voltage", "—") ?: "—" else "—",
+        "fuel" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_fuel", "—") ?: "—" else "—"
     )
     var values by remember(prefs) { mutableStateOf(snapshot()) }
     DisposableEffect(prefs) {
