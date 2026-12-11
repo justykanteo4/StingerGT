@@ -129,6 +129,9 @@ private val gaugeSpecs = listOf(
     GaugeSpec("fuel", "COMBUSTIBLE", "%", "fuel")
 )
 
+private fun selectedThemeColor(context: android.content.Context, name: String): Color =
+    if (name == "PERSONALIZADO") StingerPrefs.customColor(context) else themeColors[name] ?: themeColors["VERDE FOSFORITO"]!!
+
 @Composable
 fun StingerTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = themeColors["VERDE FOSFORITO"]!!, background = baseBg, surface = panelBg), content = content)
@@ -141,7 +144,8 @@ fun PhoneHome(context: android.content.Context, onConnect: () -> Unit) {
     var glow by remember { mutableStateOf(StingerPrefs.glow(context)) }
     var brightness by remember { mutableStateOf(StingerPrefs.brightness(context)) }
     var carBg by remember { mutableStateOf(StingerPrefs.carBackground(context)) }
-    val accent = themeColors[theme] ?: Color(0xFF39FF14)
+    val liveMetrics = observeMetrics(context)
+    val accent = selectedThemeColor(context, theme)
 
     Column(Modifier.fillMaxSize().background(baseBg)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -149,7 +153,7 @@ fun PhoneHome(context: android.content.Context, onConnect: () -> Unit) {
                 Text("STINGER GT", color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp)
                 Text("PERFORMANCE", color = accent, letterSpacing = 3.sp, fontSize = 11.sp)
             }
-            Text("OBD2 · SIN CONEXIÓN", color = softText, fontSize = 11.sp)
+            Text(if (liveMetrics["connected"] == "true") "OBD2 · CONECTADO" else "OBD2 · SIN CONEXIÓN", color = if (liveMetrics["connected"] == "true") accent else softText, fontSize = 11.sp)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Inicio", "Relojes", "Temas", "Ajustes").forEach { item ->
@@ -322,7 +326,7 @@ fun AndroidAutoDashboard() {
     var page by remember { mutableStateOf("RELOJES") }
     var menuVisible by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    val accent = themeColors[StingerPrefs.theme(context)] ?: themeColors["VERDE FOSFORITO"]!!
+    val accent = selectedThemeColor(context, StingerPrefs.theme(context))
     val timeout = StingerPrefs.hideAfter(context).coerceIn(3, 30) * 1000L
     LaunchedEffect(menuVisible, refresh) {
         if (menuVisible) {
