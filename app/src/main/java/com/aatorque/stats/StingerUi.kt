@@ -1,8 +1,6 @@
 package com.aatorque.stats
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -42,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,11 +69,11 @@ private val panelBg = Color(0xFF101411)
 private val softText = Color(0xFFAFB8B0)
 private val themeColors = linkedMapOf(
     "VERDE FOSFORITO" to Color(0xFFB7FF00),
-    "VERDE NE�N" to Color(0xFF39FF14),
-    "ROJO NE�N" to Color(0xFFFF303B),
-    "AZUL EL�CTRICO" to Color(0xFF00AFFF),
-    "MORADO NE�N" to Color(0xFFB833FF),
-    "ROSA NE�N" to Color(0xFFFF2EA6),
+    "VERDE NEÓN" to Color(0xFF39FF14),
+    "ROJO NEÓN" to Color(0xFFFF303B),
+    "AZUL ELÉCTRICO" to Color(0xFF00AFFF),
+    "MORADO NEÓN" to Color(0xFFB833FF),
+    "ROSA NEÓN" to Color(0xFFFF2EA6),
     "NARANJA" to Color(0xFFFF8A00),
     "BLANCO" to Color(0xFFEAF2EA),
     "PERSONALIZADO" to Color(0xFF39FF14)
@@ -101,22 +100,13 @@ object StingerPrefs {
     fun setHideAfter(context: android.content.Context, value: Int) = store(context).edit().putInt(HIDE_AFTER, value).apply()
 }
 
-class PhoneMainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(5, 7, 6)
-        window.navigationBarColor = android.graphics.Color.rgb(5, 7, 6)
-        setContent { StingerTheme { PhoneHome(this) } }
-    }
-}
-
 @Composable
-private fun StingerTheme(content: @Composable () -> Unit) {
+fun StingerTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = themeColors["VERDE FOSFORITO"]!!, background = baseBg, surface = panelBg), content = content)
 }
 
 @Composable
-fun PhoneHome(context: android.content.Context) {
+fun PhoneHome(context: android.content.Context, onConnect: () -> Unit) {
     var page by remember { mutableStateOf("Inicio") }
     var theme by remember { mutableStateOf(StingerPrefs.theme(context)) }
     var glow by remember { mutableStateOf(StingerPrefs.glow(context)) }
@@ -130,7 +120,7 @@ fun PhoneHome(context: android.content.Context) {
                 Text("STINGER GT", color = Color.White, fontWeight = FontWeight.Black, fontSize = 21.sp)
                 Text("PERFORMANCE", color = accent, letterSpacing = 3.sp, fontSize = 11.sp)
             }
-            Text("OBD2 � SIN CONEXI�N", color = softText, fontSize = 11.sp)
+            Text("OBD2 · SIN CONEXIÓN", color = softText, fontSize = 11.sp)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Inicio", "Relojes", "Temas", "Ajustes").forEach { item ->
@@ -140,34 +130,42 @@ fun PhoneHome(context: android.content.Context) {
                         .clickable { page = item }.padding(vertical = 11.dp), textAlign = TextAlign.Center)
             }
         }
-        when (page) {
-            "Temas", "Ajustes" -> SettingsPage(context, accent, theme, { theme = it; StingerPrefs.setTheme(context, it) }, glow, { glow = it; StingerPrefs.setGlow(context, it) }, brightness, { brightness = it; StingerPrefs.setBrightness(context, it) }, carBg, { carBg = it; StingerPrefs.setCarBackground(context, it) })
-            "Relojes" -> ClockSettings(accent)
-            else -> HomePage(accent)
+        Box(Modifier.weight(1f)) {
+            when (page) {
+                "Temas", "Ajustes" -> SettingsPage(context, accent, theme, { theme = it; StingerPrefs.setTheme(context, it) }, glow, { glow = it; StingerPrefs.setGlow(context, it) }, brightness, { brightness = it; StingerPrefs.setBrightness(context, it) }, carBg, { carBg = it; StingerPrefs.setCarBackground(context, it) })
+                "Relojes" -> ClockSettings(accent)
+                else -> HomePage(accent, onConnect)
+            }
         }
     }
 }
 
 @Composable
-private fun HomePage(accent: Color) {
+private fun HomePage(accent: Color, onConnect: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val metrics = observeMetrics(context)
+    val connected = metrics["connected"] == "true"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        Text("Panel del veh�culo", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text("Lecturas en tiempo real aparecer�n al conectar un adaptador OBD2.", color = softText, fontSize = 13.sp)
+        Text("Panel del vehículo", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Lecturas en tiempo real aparecerán al conectar un adaptador OBD2.", color = softText, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GaugeTile("TURBO", "-", "BAR", accent, Modifier.weight(1f))
-            GaugeTile("RPM", "-", "rpm", accent, Modifier.weight(1f))
+            GaugeTile("TURBO", metrics["boost"] ?: "—", "BAR", accent, Modifier.weight(1f))
+            GaugeTile("RPM", metrics["rpm"] ?: "—", "rpm", accent, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GaugeTile("VELOCIDAD", "-", "km/h", accent, Modifier.weight(1f))
-            GaugeTile("TEMP. ACEITE", "-", "�C", accent, Modifier.weight(1f))
+            GaugeTile("VELOCIDAD", metrics["speed"] ?: "—", "km/h", accent, Modifier.weight(1f))
+            GaugeTile("TEMP. ACEITE", metrics["oil"] ?: "—", "°C", accent, Modifier.weight(1f))
         }
         Card(colors = CardDefaults.cardColors(containerColor = panelBg), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("Conexi�n OBD2", color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Conecta un ELM327 Bluetooth desde la secci�n Ajustes.", color = softText, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(if (connected) "ELM327 conectado" else "Conexión OBD2", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (connected) "Datos estándar SAE disponibles desde la ECU." else "Conecta un ELM327 Bluetooth emparejado.", color = softText, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Button(onClick = onConnect, colors = ButtonDefaults.buttonColors(containerColor = accent), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Text(if (connected) "Conectar de nuevo" else "Conectar ELM327", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
             }
         }
-        Text("Datos sin conexi�n no disponibles", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (connected) "Lecturas SAE genéricas · comprueba la disponibilidad en tu ECU" else "Datos sin conexión no disponibles", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -176,7 +174,7 @@ private fun SettingsPage(context: android.content.Context, accent: Color, theme:
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Text("Personalizar panel", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("TURBO", "RPM", "VELOCIDAD", "ACEITE").forEach { GaugeTile(it, "-", "", accent, Modifier.weight(1f).height(112.dp), compact = true) }
+                listOf("TURBO", "RPM", "VELOCIDAD", "REFRIGERANTE").forEach { GaugeTile(it, "—", "", accent, Modifier.weight(1f).height(112.dp), compact = true) }
         }
         Text("Tema de color", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         val colors = themeColors.entries.toList()
@@ -191,7 +189,7 @@ private fun SettingsPage(context: android.content.Context, accent: Color, theme:
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        SliderRow("Intensidad del ne�n", glow, onGlow, accent)
+        SliderRow("Intensidad del neón", glow, onGlow, accent)
         SliderRow("Brillo", brightness, onBrightness, accent)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Coche de fondo", color = Color.White)
@@ -199,7 +197,7 @@ private fun SettingsPage(context: android.content.Context, accent: Color, theme:
         }
         Card(colors = CardDefaults.cardColors(containerColor = panelBg), shape = RoundedCornerShape(15.dp)) {
             Column(Modifier.padding(14.dp)) {
-                Text("Men� del coche", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Menú del coche", color = Color.White, fontWeight = FontWeight.Bold)
                 Text("Se oculta tras ${StingerPrefs.hideAfter(context)} s sin actividad.", color = softText, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     listOf(5, 8, 12).forEach { seconds ->
@@ -217,7 +215,7 @@ private fun SettingsPage(context: android.content.Context, accent: Color, theme:
 private fun ClockSettings(accent: Color) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Relojes", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        listOf("TURBO � Presi�n de sobrealimentaci�n", "RPM � Revoluciones", "VELOCIDAD � km/h", "TEMP. ACEITE � �C", "REFRIGERANTE � �C").forEach { item ->
+        listOf("TURBO · Presión de sobrealimentación", "RPM · Revoluciones", "VELOCIDAD · km/h", "TEMP. ACEITE · °C", "REFRIGERANTE · °C").forEach { item ->
             Card(colors = CardDefaults.cardColors(containerColor = panelBg), shape = RoundedCornerShape(14.dp)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(item, color = Color.White, fontSize = 13.sp)
@@ -225,7 +223,7 @@ private fun ClockSettings(accent: Color) {
                 }
             }
         }
-        Text("A�adir, ocultar, ordenar y cambiar el tama�o estar� disponible en esta pantalla.", color = softText, fontSize = 12.sp)
+        Text("Añadir, ocultar, ordenar y cambiar el tamaño estará disponible en esta pantalla.", color = softText, fontSize = 12.sp)
     }
 }
 
@@ -243,6 +241,7 @@ private fun SliderRow(title: String, value: Float, onValue: (Float) -> Unit, acc
 @Composable
 fun AndroidAutoDashboard() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val metrics = observeMetrics(context)
     var page by remember { mutableStateOf("RELOJES") }
     var menuVisible by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -261,22 +260,27 @@ fun AndroidAutoDashboard() {
         Column(Modifier.fillMaxSize().padding(if (compact) 10.dp else 22.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("STINGER GT PERFORMANCE", color = accent, fontSize = if (compact) 15.sp else 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
-                Text("OBD2 � SIN CONEXI�N", color = softText, fontSize = if (compact) 10.sp else 13.sp)
+                Text("OBD2 · SIN CONEXIÓN", color = softText, fontSize = if (compact) 10.sp else 13.sp)
             }
             when (page) {
                 "AJUSTES" -> CarSettings(accent)
-                "DIAGN�STICO" -> CarInfoPage("DIAGN�STICO", listOf("Estado OBD2" to "Sin conexi�n", "C�digos de aver�a" to "-", "Historial" to "Sin lecturas"), accent)
-                "VEH�CULO" -> CarInfoPage("VEH�CULO � SOLO LECTURA", listOf("Temperatura refrigerante" to "- �C", "Voltaje de bater�a" to "- V", "Puertas" to "No disponible", "Climatizador" to "No disponible", "Arranque remoto" to "No disponible"), accent)
-                "RENDIMIENTO" -> CarInfoPage("RENDIMIENTO", listOf("Potencia estimada" to "-", "Par estimado" to "-", "Consumo" to "-", "Aceleraci�n 0-100" to "-"), accent)
-                "REGISTROS" -> CarInfoPage("REGISTROS", listOf("Sesiones" to "Sin datos", "Valores m�ximos" to "-", "C�digos guardados" to "-"), accent)
+                "DIAGNÓSTICO" -> CarInfoPage("DIAGNÓSTICO", listOf("Estado OBD2" to "Sin conexión", "Códigos de avería" to "—", "Historial" to "Sin lecturas"), accent)
+                "VEHÍCULO" -> CarInfoPage("VEHÍCULO · SOLO LECTURA", listOf("Temperatura refrigerante" to "— °C", "Voltaje de batería" to "— V", "Puertas" to "No disponible", "Climatizador" to "No disponible", "Arranque remoto" to "No disponible"), accent)
+                "RENDIMIENTO" -> CarInfoPage("RENDIMIENTO", listOf("Potencia estimada" to "—", "Par estimado" to "—", "Consumo" to "—", "Aceleración 0–100" to "—"), accent)
+                "REGISTROS" -> CarInfoPage("REGISTROS", listOf("Sesiones" to "Sin datos", "Valores máximos" to "—", "Códigos guardados" to "—"), accent)
                 else -> {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf("TURBO" to "BAR", "RPM" to "rpm", "VELOCIDAD" to "km/h", "TEMP. ACEITE" to "�C").forEach { (label, unit) -> GaugeTile(label, "-", unit, accent, Modifier.weight(1f).fillMaxHeight(.82f)) }
+                        listOf(
+                            Triple("TURBO", metrics["boost"] ?: "—", "BAR"),
+                            Triple("RPM", metrics["rpm"] ?: "—", "rpm"),
+                            Triple("VELOCIDAD", metrics["speed"] ?: "—", "km/h"),
+                            Triple("TEMP. ACEITE", metrics["oil"] ?: "—", "°C")
+                        ).forEach { (label, value, unit) -> GaugeTile(label, value, unit, accent, Modifier.weight(1f).fillMaxHeight(.82f)) }
                     }
                 }
             }
             if (menuVisible) {
-                val sections = listOf("RELOJES", "RENDIMIENTO", "REGISTROS", "DIAGN�STICO", "VEH�CULO", "AJUSTES")
+                val sections = listOf("RELOJES", "RENDIMIENTO", "REGISTROS", "DIAGNÓSTICO", "VEHÍCULO", "AJUSTES")
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     sections.chunked(3).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -293,15 +297,37 @@ fun AndroidAutoDashboard() {
 }
 
 @Composable
+private fun observeMetrics(context: android.content.Context): Map<String, String> {
+    val prefs = remember(context) { StingerPrefs.store(context) }
+    fun snapshot(): Map<String, String> = mapOf(
+        "connected" to prefs.getBoolean("obd_connected", false).toString(),
+        "rpm" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_rpm", "—") ?: "—" else "—",
+        "speed" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_speed", "—") ?: "—" else "—",
+        "coolant" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_coolant", "—") ?: "—" else "—",
+        "oil" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_oil", "—") ?: "—" else "—",
+        "boost" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_boost", "—") ?: "—" else "—"
+    )
+    var values by remember(prefs) { mutableStateOf(snapshot()) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key?.startsWith("obd_") == true) values = snapshot()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return values
+}
+
+@Composable
 private fun CarSettings(accent: Color) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("AJUSTES � PERSONALIZA DESDE EL M�VIL", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("AJUSTES · PERSONALIZA DESDE EL MÓVIL", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             themeColors.forEach { (name, color) ->
                 Box(Modifier.size(28.dp).background(color, CircleShape).border(if (color == accent) 2.dp else 0.dp, Color.White, CircleShape).clickable { })
             }
         }
-        Text("Perfiles, disposici�n y ajustes complejos: abre la app en el m�vil con el coche estacionado.", color = softText, fontSize = 13.sp)
+        Text("Perfiles, disposición y ajustes complejos: abre la app en el móvil con el coche estacionado.", color = softText, fontSize = 13.sp)
     }
 }
 
@@ -355,4 +381,3 @@ private fun GaugeTile(label: String, value: String, unit: String, accent: Color,
         }
     }
 }
-
