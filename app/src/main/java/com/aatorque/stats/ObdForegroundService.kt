@@ -61,7 +61,6 @@ class ObdForegroundService : Service() {
             val adapter = BluetoothAdapter.getDefaultAdapter() ?: throw IOException("Bluetooth no disponible")
             val device = adapter.getRemoteDevice(address)
             socket = device.createRfcommSocketToServiceRecord(sppUuid).also { it.connect() }
-            socket?.soTimeout = 900
             setConnection(true)
             listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0").forEach { command(it) }
             val supported = mutableMapOf<Int, Long>()
