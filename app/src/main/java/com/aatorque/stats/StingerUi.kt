@@ -358,7 +358,7 @@ fun AndroidAutoDashboard() {
                             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 row.forEach { spec ->
                                     GaugeTile(spec.label, metrics[spec.metric] ?: "—", spec.unit, accent,
-                                        Modifier.weight(1f).fillMaxHeight(.92f), compact = StingerPrefs.clockStyle(context) == "Digital")
+                                        Modifier.weight(1f).fillMaxHeight(.92f), style = StingerPrefs.clockStyle(context), sizeScale = StingerPrefs.clockSize(context))
                                 }
                                 repeat((if (compact) 2 else 4) - row.size) { Spacer(Modifier.weight(1f)) }
                             }
@@ -463,14 +463,22 @@ private fun CarInfoPage(title: String, lines: List<Pair<String, String>>, accent
 }
 
 @Composable
-private fun GaugeTile(label: String, value: String, unit: String, accent: Color, modifier: Modifier = Modifier, compact: Boolean = false) {
+private fun GaugeTile(label: String, value: String, unit: String, accent: Color, modifier: Modifier = Modifier, compact: Boolean = false, style: String = "Circular", sizeScale: Float = .72f) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val glowStrength = StingerPrefs.glow(context)
     val transition = rememberInfiniteTransition(label = "gauge-pulse")
     val halo by transition.animateFloat(initialValue = .45f, targetValue = .86f, animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "halo")
     Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF070A08)), shape = RoundedCornerShape(18.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(if (compact) 3.dp else 7.dp), contentAlignment = Alignment.Center) {
-            val canvasSize = if (compact) maxWidth * .92f else minOf(maxWidth, maxHeight) * .92f
+            if (style == "Digital") {
+                Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
+                    Text(label, color = accent, fontSize = if (compact) 9.sp else 13.sp, fontWeight = FontWeight.Bold)
+                    Text(value, color = Color.White, fontSize = if (compact) 20.sp else (24 + 14 * sizeScale).sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    if (unit.isNotBlank()) Text(unit, color = softText, fontSize = 11.sp)
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).background(accent.copy(alpha = glowStrength), RoundedCornerShape(4.dp)))
+                }
+            } else {
+            val canvasSize = (if (compact) maxWidth * .92f else minOf(maxWidth, maxHeight) * .92f) * sizeScale.coerceIn(.35f, 1f)
             Canvas(Modifier.size(canvasSize)) {
                 val stroke = size.minDimension * .075f
                 val inset = stroke * 1.1f
@@ -495,6 +503,7 @@ private fun GaugeTile(label: String, value: String, unit: String, accent: Color,
                 Text(label, color = Color.White, fontSize = if (compact) 8.sp else 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(value, color = Color.White, fontSize = if (compact) 17.sp else 30.sp, fontWeight = FontWeight.Black, lineHeight = if (compact) 20.sp else 34.sp)
                 if (unit.isNotBlank()) Text(unit, color = accent, fontSize = if (compact) 8.sp else 13.sp, fontWeight = FontWeight.SemiBold)
+            }
             }
         }
     }
