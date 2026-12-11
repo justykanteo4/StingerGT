@@ -71,7 +71,9 @@ class ObdForegroundService : Service() {
                 if (data.length == 8) supported[base] = data.toLong(16)
             }
             val storedCodes = readStoredCodes()
-            StingerPrefs.store(this).edit().putString("obd_dtcs", storedCodes.joinToString(",")).apply()
+            val prefs = StingerPrefs.store(this)
+            val history = (prefs.getStringSet("obd_dtcs_history", emptySet()) ?: emptySet()) + storedCodes
+            prefs.edit().putString("obd_dtcs", storedCodes.joinToString(",")).putStringSet("obd_dtcs_history", history.takeLast(30).toSet()).apply()
             while (running && socket?.isConnected == true) {
                 val rpm = if (supports(supported, 0x0C)) readPid(0x0C)?.takeIf { it.size >= 2 }?.let { ((it[0] * 256 + it[1]) / 4.0).toInt().toString() } else null
                 val speed = if (supports(supported, 0x0D)) readPid(0x0D)?.getOrNull(0)?.toString() else null
@@ -86,6 +88,9 @@ class ObdForegroundService : Service() {
                 val baroKpa = if (supports(supported, 0x33)) readPid(0x33)?.getOrNull(0) else null
                 val boost = if (mapKpa != null && baroKpa != null) String.format(Locale.US, "%.2f", (mapKpa - baroKpa) / 100.0) else null
                 val values = StingerPrefs.store(this).edit()
+                rpm?.toIntOrNull()?.let { values.putInt("obd_rpm_max", maxOf(StingerPrefs.store(this).getInt("obd_rpm_max", 0), it)) }
+                speed?.toIntOrNull()?.let { values.putInt("obd_speed_max", maxOf(StingerPrefs.store(this).getInt("obd_speed_max", 0), it)) }
+                coolant?.toIntOrNull()?.let { values.putInt("obd_coolant_max", maxOf(StingerPrefs.store(this).getInt("obd_coolant_max", -40), it)) }
                 values.putBoolean("obd_connected", true)
                 values.putString("obd_rpm", rpm ?: "—")
                 values.putString("obd_speed", speed ?: "—")
