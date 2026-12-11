@@ -73,7 +73,7 @@ class ObdForegroundService : Service() {
             val storedCodes = readStoredCodes()
             val prefs = StingerPrefs.store(this)
             val history = (prefs.getStringSet("obd_dtcs_history", emptySet()) ?: emptySet()) + storedCodes
-            prefs.edit().putString("obd_dtcs", storedCodes.joinToString(",")).putStringSet("obd_dtcs_history", history.takeLast(30).toSet()).apply()
+            prefs.edit().putString("obd_dtcs", storedCodes.joinToString(",")).putStringSet("obd_dtcs_history", history.toList().takeLast(30).toSet()).apply()
             while (running && socket?.isConnected == true) {
                 val rpm = if (supports(supported, 0x0C)) readPid(0x0C)?.takeIf { it.size >= 2 }?.let { ((it[0] * 256 + it[1]) / 4.0).toInt().toString() } else null
                 val speed = if (supports(supported, 0x0D)) readPid(0x0D)?.getOrNull(0)?.toString() else null
