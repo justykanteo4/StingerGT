@@ -318,14 +318,37 @@ fun AndroidAutoDashboard() {
         Column(Modifier.fillMaxSize().padding(if (compact) 10.dp else 22.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("STINGER GT PERFORMANCE", color = accent, fontSize = if (compact) 15.sp else 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
-                Text("OBD2 · SIN CONEXIÓN", color = softText, fontSize = if (compact) 10.sp else 13.sp)
+                Text(if (metrics["connected"] == "true") "OBD2 · CONECTADO" else "OBD2 · SIN CONEXIÓN", color = if (metrics["connected"] == "true") accent else softText, fontSize = if (compact) 10.sp else 13.sp)
             }
             when (page) {
-                "AJUSTES" -> CarSettings(accent)
-                "DIAGNÓSTICO" -> CarInfoPage("DIAGNÓSTICO", listOf("Estado OBD2" to "Sin conexión", "Códigos de avería" to "—", "Historial" to "Sin lecturas"), accent)
-                "VEHÍCULO" -> CarInfoPage("VEHÍCULO · SOLO LECTURA", listOf("Temperatura refrigerante" to "— °C", "Voltaje de batería" to "— V", "Puertas" to "No disponible", "Climatizador" to "No disponible", "Arranque remoto" to "No disponible"), accent)
-                "RENDIMIENTO" -> CarInfoPage("RENDIMIENTO", listOf("Potencia estimada" to "—", "Par estimado" to "—", "Consumo" to "—", "Aceleración 0–100" to "—"), accent)
-                "REGISTROS" -> CarInfoPage("REGISTROS", listOf("Sesiones" to "Sin datos", "Valores máximos" to "—", "Códigos guardados" to "—"), accent)
+                "AJUSTES" -> CarSettings(context, accent)
+                "DIAGNÓSTICO" -> CarInfoPage("DIAGNÓSTICO · SOLO LECTURA", listOf(
+                    "Estado OBD2" to if (metrics["connected"] == "true") "Conectado" else "Sin conexión",
+                    "Códigos actuales" to (metrics["dtcs"] ?: "Sin lectura"),
+                    "Última lectura" to (metrics["updated"] ?: "—"),
+                    "Borrar códigos" to "No disponible · nunca se envían comandos de borrado"
+                ), accent)
+                "VEHÍCULO" -> CarInfoPage("VEHÍCULO · SOLO LECTURA", listOf(
+                    "Refrigerante (SAE)" to "${metrics["coolant"] ?: "—"} °C",
+                    "Aceite (SAE 5C)" to "${metrics["oil"] ?: "—"} °C",
+                    "Admisión (SAE)" to "${metrics["intake"] ?: "—"} °C",
+                    "Batería ECU (SAE)" to "${metrics["voltage"] ?: "—"} V",
+                    "Puertas, clima, ventanas" to "No disponible por OBD genérico",
+                    "Arranque remoto" to "Deshabilitado · integración no verificada"
+                ), accent)
+                "RENDIMIENTO" -> CarInfoPage("RENDIMIENTO · LECTURAS SAE", listOf(
+                    "Carga motor" to "${metrics["load"] ?: "—"} %",
+                    "Acelerador" to "${metrics["throttle"] ?: "—"} %",
+                    "RPM" to (metrics["rpm"] ?: "—"),
+                    "Velocidad" to "${metrics["speed"] ?: "—"} km/h",
+                    "Potencia / par" to "No estimados sin calibración"
+                ), accent)
+                "REGISTROS" -> CarInfoPage("REGISTROS", listOf(
+                    "RPM máxima observada" to (metrics["max_rpm"] ?: "—"),
+                    "Velocidad máxima observada" to "${metrics["max_speed"] ?: "—"} km/h",
+                    "Temperatura refrigerante máxima" to "${metrics["max_coolant"] ?: "—"} °C",
+                    "Códigos guardados" to (metrics["dtcs"] ?: "Sin lectura")
+                ), accent)
                 else -> {
                     val selectedClocks = StingerPrefs.clockIds(context).mapNotNull { id -> gaugeSpecs.firstOrNull { it.id == id } }.take(8)
                     if (selectedClocks.isEmpty()) {
@@ -361,6 +384,27 @@ fun AndroidAutoDashboard() {
 }
 
 @Composable
+private fun describeCode(code: String): String {
+    val common = mapOf(
+        "P0171" to "Mezcla demasiado pobre (banco 1)",
+        "P0172" to "Mezcla demasiado rica (banco 1)",
+        "P0299" to "Presión de sobrealimentación inferior a la solicitada",
+        "P0234" to "Sobrepresión del turbocompresor",
+        "P0300" to "Fallos de combustión aleatorios o múltiples",
+        "P0420" to "Eficacia del catalizador por debajo del umbral (banco 1)",
+        "P0430" to "Eficacia del catalizador por debajo del umbral (banco 2)",
+        "P0101" to "Rango o funcionamiento del caudalímetro de aire",
+        "P0113" to "Señal alta del sensor de temperatura de admisión",
+        "P0128" to "Temperatura de refrigerante inferior a la regulada",
+        "P0301" to "Fallos de combustión en cilindro 1",
+        "P0302" to "Fallos de combustión en cilindro 2",
+        "P0303" to "Fallos de combustión en cilindro 3",
+        "P0304" to "Fallos de combustión en cilindro 4",
+        "P0305" to "Fallos de combustión en cilindro 5",
+        "P0306" to "Fallos de combustión en cilindro 6"
+    )
+    return common[code] ?: "$code · descripción específica no incluida; consulta un lector de taller"
+}
 private fun observeMetrics(context: android.content.Context): Map<String, String> {
     val prefs = remember(context) { StingerPrefs.store(context) }
     fun snapshot(): Map<String, String> = mapOf(
@@ -374,7 +418,12 @@ private fun observeMetrics(context: android.content.Context): Map<String, String
         "throttle" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_throttle", "—") ?: "—" else "—",
         "load" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_load", "—") ?: "—" else "—",
         "voltage" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_voltage", "—") ?: "—" else "—",
-        "fuel" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_fuel", "—") ?: "—" else "—"
+        "fuel" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_fuel", "—") ?: "—",
+        "dtcs" to prefs.getString("obd_dtcs", null)?.split(",")?.filter { it.isNotBlank() }?.joinToString(" · ") { describeCode(it) }?.ifBlank { "Sin códigos almacenados por la ECU" } ?: "Sin lectura",
+        "updated" to if (prefs.getLong("obd_last_update", 0L) > 0) java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(prefs.getLong("obd_last_update", 0L))) else "—",
+        "max_rpm" to prefs.getInt("obd_rpm_max", 0).takeIf { it > 0 }?.toString().orEmpty().ifBlank { "—" },
+        "max_speed" to prefs.getInt("obd_speed_max", 0).takeIf { it > 0 }?.toString().orEmpty().ifBlank { "—" },
+        "max_coolant" to prefs.getInt("obd_coolant_max", -40).takeIf { it > -40 }?.toString().orEmpty().ifBlank { "—" }
     )
     var values by remember(prefs) { mutableStateOf(snapshot()) }
     DisposableEffect(prefs) {
@@ -388,15 +437,15 @@ private fun observeMetrics(context: android.content.Context): Map<String, String
 }
 
 @Composable
-private fun CarSettings(accent: Color) {
+private fun CarSettings(context: android.content.Context, accent: Color) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("AJUSTES · PERSONALIZA DESDE EL MÓVIL", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             themeColors.forEach { (name, color) ->
-                Box(Modifier.size(28.dp).background(color, CircleShape).border(if (color == accent) 2.dp else 0.dp, Color.White, CircleShape).clickable { })
+                Box(Modifier.size(28.dp).background(color, CircleShape).border(if (name == StingerPrefs.theme(context)) 2.dp else 0.dp, Color.White, CircleShape).clickable { StingerPrefs.setTheme(context, name) })
             }
         }
-        Text("Perfiles, disposición y ajustes complejos: abre la app en el móvil con el coche estacionado.", color = softText, fontSize = 13.sp)
+        Text("Elige un color aquí. Para relojes, perfiles y ajustes complejos, usa la app móvil con el vehículo estacionado.", color = softText, fontSize = 13.sp)
     }
 }
 
