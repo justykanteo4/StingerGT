@@ -439,7 +439,7 @@ private fun observeMetrics(context: android.content.Context): Map<String, String
         "load" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_load", "—") ?: "—" else "—",
         "voltage" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_voltage", "—") ?: "—" else "—",
         "fuel" to if (prefs.getBoolean("obd_connected", false)) prefs.getString("obd_fuel", "—") ?: "—" else "—",
-        "dtcs" to prefs.getString("obd_dtcs", null)?.split(",")?.filter { it.isNotBlank() }?.joinToString(" · ") { describeCode(it) }?.ifBlank { "Sin códigos almacenados por la ECU" } ?: "Sin lectura",
+        "dtcs" to (prefs.getString("obd_dtcs", null)?.split(",")?.filter { it.isNotBlank() }?.joinToString(" · ") { describeCode(it) }?.ifBlank { "Sin códigos almacenados por la ECU" } ?: "Sin lectura"),
         "updated" to if (prefs.getLong("obd_last_update", 0L) > 0) java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(prefs.getLong("obd_last_update", 0L))) else "—",
         "max_rpm" to prefs.getInt("obd_rpm_max", 0).takeIf { it > 0 }?.toString().orEmpty().ifBlank { "—" },
         "max_speed" to prefs.getInt("obd_speed_max", 0).takeIf { it > 0 }?.toString().orEmpty().ifBlank { "—" },
