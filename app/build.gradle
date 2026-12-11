@@ -14,15 +14,15 @@ def versionMajor = props.getProperty("majorVersion") as Integer
 def versionMinor = props.getProperty("minorVersion") as Integer
 def versionPatch = props.getProperty("patchVersion") as Integer
 def acraVersion = '5.11.3'
-def ghOwner = "agronick"
-def ghPackage = "aa-torque"
+def ghOwner = "justykanteo4"
+def ghPackage = "StingerGT"
 
 
 android {
     namespace "com.aatorque.stats"
     compileSdk 34
     defaultConfig {
-        applicationId "com.aatorque.stats"
+        applicationId "com.justykanteo4.stingergt"
         minSdkVersion 28
         targetSdkVersion 34
         versionCode versionMajor * 1000 + versionMinor * 100 + versionPatch * 10
@@ -35,6 +35,14 @@ android {
     }
     applicationVariants.configureEach {
         buildConfigField "String", "RELEASE_URL", "\"https://api.github.com/repos/${ghOwner}/${ghPackage}/releases/latest\""
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("STINGER_KEYSTORE_PATH") ?: "stinger-release.jks")
+            storePassword System.getenv("STINGER_STORE_PASSWORD")
+            keyAlias System.getenv("STINGER_KEY_ALIAS")
+            keyPassword System.getenv("STINGER_KEY_PASSWORD")
+        }
     }
     buildTypes {
         debug {
@@ -52,11 +60,11 @@ android {
             buildConfigField "boolean", "SIMULATE_METRICS", "true"
         }
         release {
-            debuggable true
+            debuggable false
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             resValue "string", "app_version", "${defaultConfig.versionName}"
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
         }
     }
     buildFeatures {

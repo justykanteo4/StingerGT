@@ -1,96 +1,69 @@
-name: ci
-on: [push]
+name: StingerGT Android
+
+on:
+  push:
+    branches: [stinger-gt-app]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
-  lint:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - name: Checkout source and AA Torque SDK
+        uses: actions/checkout@v4
         with:
           submodules: recursive
-
-      - uses: actions/setup-java@v3
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
-          java-version: '19'
-
-      - name: Cache Gradle and wrapper
-        uses: actions/cache@v4
+          distribution: zulu
+          java-version: "19"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Upload debug APK
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*') }}
-
-      - name: Build Release apk
-        run: echo "" >> ./local.properties && ./gradlew lintRelease
-
-  build_deploy:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      discussions: write
-    if: github.ref == 'refs/heads/master'
-    steps:
-      - uses: actions/checkout@v2
-        with:
-          submodules: recursive
-
-      - uses: actions/setup-java@v3
-        with:
-          distribution: 'zulu'
-          java-version: '19'
-
-      - name: Restore keystore
-        run: echo ${{ secrets.DEBUG_KEYSTORE }} | base64 -d > $HOME/debug.keystore
-
-      - name: Cache Gradle and wrapper
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*') }}
-
-      - name: Bump version
-        id: bump_version
-        if: github.repository == 'agronick/aa-torque'
-        uses: oflynned/android-version-bump@master
+          name: StingerGT-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Require stable Android signing key
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: rickstaa/action-create-tag@v1
-        id: "tag_create"
+          STINGER_KEYSTORE_BASE64: ${{ secrets.STINGER_KEYSTORE_BASE64 }}
+          STINGER_KEY_ALIAS: ${{ secrets.STINGER_KEY_ALIAS }}
+          STINGER_STORE_PASSWORD: ${{ secrets.STINGER_STORE_PASSWORD }}
+          STINGER_KEY_PASSWORD: ${{ secrets.STINGER_KEY_PASSWORD }}
+        run: |
+          test -n "$STINGER_KEYSTORE_BASE64" || (echo "Configure STINGER_KEYSTORE_BASE64 and signing passwords before tagging a release." && exit 1)
+          test -n "$STINGER_KEY_ALIAS"
+          test -n "$STINGER_STORE_PASSWORD"
+          test -n "$STINGER_KEY_PASSWORD"
+      - name: Restore signing key
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          STINGER_KEYSTORE_BASE64: ${{ secrets.STINGER_KEYSTORE_BASE64 }}
+        run: echo "$STINGER_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/stinger-release.jks"
+      - name: Build signed release APK
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          STINGER_KEYSTORE_PATH: ${{ runner.temp }}/stinger-release.jks
+          STINGER_KEY_ALIAS: ${{ secrets.STINGER_KEY_ALIAS }}
+          STINGER_STORE_PASSWORD: ${{ secrets.STINGER_STORE_PASSWORD }}
+          STINGER_KEY_PASSWORD: ${{ secrets.STINGER_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          tag: "latest"
-          tag_exists_error: false
-          force_push_tag: true
-          message: "Latest release"
-
-      - name: Build Release apk
-        if: github.repository == 'agronick/aa-torque'
-        run: >
-          echo "" >> ./local.properties &&
-          ./gradlew assembleRelease 
-          -Pandroid.injected.signing.store.file=$HOME/debug.keystore 
-          -Pandroid.injected.signing.key.alias=androiddebugkey 
-          -Pandroid.injected.signing.store.password=android 
-          -Pandroid.injected.signing.key.password=android
-
-      - name: Build Release apk for forked repos
-        if: github.repository != 'agronick/aa-torque'
-        run: >
-           echo "" >> ./local.properties && ./gradlew assembleRelease 
-
-      - name: Rename release
-        run: mv app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/aa-torque.apk
-
-      - name: Create Github Release
-        uses: softprops/action-gh-release@v1
-        with:
-          tag_name: ${{ steps.bump_version.outputs.new_tag || 'latest' }}
-          name: ${{ steps.bump_version.outputs.new_tag || 'latest' }}
           generate_release_notes: true
-          draft: true
-          files: |
-            app/build/outputs/apk/release/aa-torque.apk
-            app/build/outputs/mapping/release/mapping.txt
+          files: app/build/outputs/apk/release/*.apk
+
