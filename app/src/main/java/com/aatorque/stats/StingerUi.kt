@@ -402,7 +402,6 @@ fun AndroidAutoDashboard() {
     }
 }
 
-@Composable
 private fun describeCode(code: String): String {
     val common = mapOf(
         "P0171" to "Mezcla demasiado pobre (banco 1)",
@@ -424,6 +423,8 @@ private fun describeCode(code: String): String {
     )
     return common[code] ?: "$code · descripción específica no incluida; consulta un lector de taller"
 }
+
+@Composable
 private fun observeMetrics(context: android.content.Context): Map<String, String> {
     val prefs = remember(context) { StingerPrefs.store(context) }
     fun snapshot(): Map<String, String> = mapOf(
