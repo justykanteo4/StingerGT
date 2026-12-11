@@ -465,17 +465,19 @@ private fun CarInfoPage(title: String, lines: List<Pair<String, String>>, accent
 @Composable
 private fun GaugeTile(label: String, value: String, unit: String, accent: Color, modifier: Modifier = Modifier, compact: Boolean = false, style: String = "Circular", sizeScale: Float = .72f) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val glowStrength = StingerPrefs.glow(context)
+    val displayBrightness = StingerPrefs.brightness(context).coerceIn(.1f, 1f)
+    val litAccent = accent.copy(alpha = displayBrightness)
+    val glowStrength = StingerPrefs.glow(context) * displayBrightness
     val transition = rememberInfiniteTransition(label = "gauge-pulse")
     val halo by transition.animateFloat(initialValue = .45f, targetValue = .86f, animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "halo")
     Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF070A08)), shape = RoundedCornerShape(18.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(if (compact) 3.dp else 7.dp), contentAlignment = Alignment.Center) {
             if (style == "Digital") {
                 Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
-                    Text(label, color = accent, fontSize = if (compact) 9.sp else 13.sp, fontWeight = FontWeight.Bold)
+                    Text(label, color = litAccent, fontSize = if (compact) 9.sp else 13.sp, fontWeight = FontWeight.Bold)
                     Text(value, color = Color.White, fontSize = if (compact) 20.sp else (24 + 14 * sizeScale).sp, fontWeight = FontWeight.Black, maxLines = 1)
                     if (unit.isNotBlank()) Text(unit, color = softText, fontSize = 11.sp)
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).background(accent.copy(alpha = glowStrength), RoundedCornerShape(4.dp)))
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).background(litAccent.copy(alpha = glowStrength), RoundedCornerShape(4.dp)))
                 }
             } else {
             val canvasSize = (if (compact) maxWidth * .92f else minOf(maxWidth, maxHeight) * .92f) * sizeScale.coerceIn(.35f, 1f)
@@ -484,25 +486,25 @@ private fun GaugeTile(label: String, value: String, unit: String, accent: Color,
                 val inset = stroke * 1.1f
                 val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
                 val topLeft = Offset(inset, inset)
-                drawArc(accent.copy(alpha = halo * glowStrength), 135f, 270f, false, topLeft, arcSize, style = Stroke(stroke * 1.65f, cap = StrokeCap.Round))
-                drawArc(accent, 135f, 270f, false, topLeft, arcSize, style = Stroke(stroke * .42f, cap = StrokeCap.Round))
+                drawArc(litAccent.copy(alpha = halo * glowStrength), 135f, 270f, false, topLeft, arcSize, style = Stroke(stroke * 1.65f, cap = StrokeCap.Round))
+                drawArc(litAccent, 135f, 270f, false, topLeft, arcSize, style = Stroke(stroke * .42f, cap = StrokeCap.Round))
                 for (i in 0..24) {
                     val a = Math.toRadians((135 + i * (270.0 / 24)).toDouble())
                     val outer = size.minDimension * .40f
                     val inner = outer - if (i % 3 == 0) stroke * 1.1f else stroke * .55f
                     val center = Offset(size.width / 2, size.height / 2)
-                    drawLine(accent.copy(alpha = if (i % 3 == 0) .95f else .55f), Offset(center.x + cos(a).toFloat() * inner, center.y + sin(a).toFloat() * inner), Offset(center.x + cos(a).toFloat() * outer, center.y + sin(a).toFloat() * outer), strokeWidth = if (i % 3 == 0) stroke * .24f else stroke * .13f, cap = StrokeCap.Round)
+                    drawLine(litAccent.copy(alpha = if (i % 3 == 0) .95f else .55f), Offset(center.x + cos(a).toFloat() * inner, center.y + sin(a).toFloat() * inner), Offset(center.x + cos(a).toFloat() * outer, center.y + sin(a).toFloat() * outer), strokeWidth = if (i % 3 == 0) stroke * .24f else stroke * .13f, cap = StrokeCap.Round)
                 }
                 val center = Offset(size.width / 2, size.height / 2)
                 val needleAngle = Math.toRadians(225.0)
                 val end = Offset(center.x + cos(needleAngle).toFloat() * size.minDimension * .29f, center.y + sin(needleAngle).toFloat() * size.minDimension * .29f)
-                drawLine(accent.copy(alpha = .8f), center, end, strokeWidth = stroke * .3f, cap = StrokeCap.Round)
-                drawCircle(accent, radius = stroke * .45f, center = center)
+                drawLine(litAccent.copy(alpha = .8f), center, end, strokeWidth = stroke * .3f, cap = StrokeCap.Round)
+                drawCircle(litAccent, radius = stroke * .45f, center = center)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(label, color = Color.White, fontSize = if (compact) 8.sp else 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(value, color = Color.White, fontSize = if (compact) 17.sp else 30.sp, fontWeight = FontWeight.Black, lineHeight = if (compact) 20.sp else 34.sp)
-                if (unit.isNotBlank()) Text(unit, color = accent, fontSize = if (compact) 8.sp else 13.sp, fontWeight = FontWeight.SemiBold)
+                if (unit.isNotBlank()) Text(unit, color = litAccent, fontSize = if (compact) 8.sp else 13.sp, fontWeight = FontWeight.SemiBold)
             }
             }
         }
